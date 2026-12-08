@@ -259,8 +259,32 @@
           <tr><th>Master B SW / HW</th><td id="dMbVer">-</td></tr>
           <tr><th>Master B SW CRC</th><td id="dMbCrc">-</td></tr>
           <tr><th>Kapı Sayısı (door_count)</th><td id="dDoorCount">-</td></tr>
-          <tr><th>Sys Info CRC32</th><td id="dSysCrc">-</td></tr>
         </table>
+      </div>
+
+      <div class="card">
+        <h2>Çıkışlar (out_properties)</h2>
+        <table id="dOutputsTbl"><tr><th>#</th><th>İsim</th><th>Tip / İndeks</th></tr></table>
+      </div>
+
+      <div class="card">
+        <h2>Kapı Giriş Tipleri (door_input_type_list)</h2>
+        <table id="dDoorsTbl"><tr><th>Kapı</th><th>Giriş Tipleri [0..9]</th></tr></table>
+      </div>
+
+      <div class="card">
+        <h2>Kontaklar (contact_properties)</h2>
+        <table id="dContactsTbl"><tr><th>ID</th><th>İsim</th><th>Kaynak</th></tr></table>
+      </div>
+
+      <div class="card">
+        <h2>Düğümler (node_properties)</h2>
+        <table id="dNodesTbl"><tr><th>ID</th><th>İsim</th></tr></table>
+      </div>
+
+      <div class="card">
+        <h2>Bağlı Slave Kartlar (sys_info.slave)</h2>
+        <table id="dSlavesTbl"><tr><th>Konum</th><th>Seri No</th><th>SW / HW</th></tr></table>
       </div>
 
       <div class="card">
@@ -488,17 +512,118 @@
       document.getElementById("dHmac").textContent =
         Array.from(mac).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 
-      // Tam ham veri: safety_chain (22186 B) + door_input_type_list + sys_info (CRC32 haric)
+      // Tam ham veri: safety_chain (22186 B) + door_input_type_list (648 B) + sys_info (CRC32 haric, 2384 B)
+      const OFF_NODE_PROPS    = 1606;
+      const OFF_CONTACT_PROPS = 4666;
+      const OFF_OUT_PROPS     = 13126;
+      const OFF_SC_CRC        = 22182;
+      const OFF_DOOR_LIST     = 22186;
+      const OFF_DOOR_CRC      = 22830;
+      const OFF_SYS_INFO      = 22834;
+      const OFF_MASTER_B      = 22852;
+      const OFF_SLAVES        = 22870;
+      const OFF_DOOR_COUNT    = 25216;
+
+      let contactNb = 0, nodeNb = 0, doorCount = 0;
+
       if (payloadBytes.length >= 76) {
+        contactNb = readU16LE(payloadBytes, 70);
+        nodeNb    = readU16LE(payloadBytes, 72);
         document.getElementById("dScId").textContent = readCString(payloadBytes, 0, 10);
         document.getElementById("dScName").textContent = readCString(payloadBytes, 10, 50);
         document.getElementById("dScVer").textContent = readCString(payloadBytes, 60, 10);
-        document.getElementById("dScContacts").textContent = readU16LE(payloadBytes, 70);
-        document.getElementById("dScNodes").textContent = readU16LE(payloadBytes, 72);
+        document.getElementById("dScContacts").textContent = contactNb;
+        document.getElementById("dScNodes").textContent = nodeNb;
         document.getElementById("dScTestModes").textContent = readU16LE(payloadBytes, 74);
       }
-      if (payloadBytes.length >= 22186) {
-        document.getElementById("dScCrc").textContent = hex32(readU32LE(payloadBytes, 22182));
+
+      if (payloadBytes.length >= OFF_SC_CRC + 4) {
+        document.getElementById("dScCrc").textContent = hex32(readU32LE(payloadBytes, OFF_SC_CRC));
+
+        // Outputs (4 x 24 B)
+        const outTypes = ["NONE", "CONTACT", "NODE"];
+        const outTbl = document.getElementById("dOutputsTbl");
+        outTbl.innerHTML = "<tr><th>#</th><th>İsim</th><th>Tip / İndeks</th></tr>";
+        for (let i = 0; i < 4; i++) {
+          const base = OFF_OUT_PROPS + i * 24;
+          const name = readCString(payloadBytes, base, 20) || "-";
+          const ct = readU16LE(payloadBytes, base + 20);
+          const ci = readU16LE(payloadBytes, base + 22);
+          outTbl.innerHTML += `<tr><td>ST${i + 1}</td><td>${name}</td><td>${outTypes[ct] || ct} [${ci}]</td></tr>`;
+        }
+
+        // Contacts
+        const cTbl = document.getElementById("dContactsTbl");
+        cTbl.innerHTML = "<tr><th>ID</th><th>İsim</th><th>Kaynak</th></tr>";
+        const cMax = Math.min(contactNb, 255);
+        for (let i = 0; i < cMax; i++) {
+          const base = OFF_CONTACT_PROPS + i * 32;
+          const cid = readU16LE(payloadBytes, base);
+          const cname = readCString(payloadBytes, base + 2, 10);
+          const srcIdxName = readCString(payloadBytes, base + 16, 10);
+          cTbl.innerHTML += `<tr><td>${cid}</td><td>${cname}</td><td>${srcIdxName}</td></tr>`;
+        }
+
+        // Nodes
+        const nTbl = document.getElementById("dNodesTbl");
+        nTbl.innerHTML = "<tr><th>ID</th><th>İsim</th></tr>";
+        const nMax = Math.min(nodeNb, 255);
+        for (let i = 0; i < nMax; i++) {
+          const base = OFF_NODE_PROPS + i * 12;
+          const nid = readU16LE(payloadBytes, base);
+          const nname = readCString(payloadBytes, base + 2, 10);
+          nTbl.innerHTML += `<tr><td>${nid}</td><td>${nname}</td></tr>`;
+        }
+      }
+
+      if (payloadBytes.length >= OFF_DOOR_CRC + 4) {
+        document.getElementById("dDoorCrc").textContent = hex32(readU32LE(payloadBytes, OFF_DOOR_CRC));
+      }
+
+      if (payloadBytes.length >= OFF_DOOR_COUNT + 2) {
+        document.getElementById("dMaSn").textContent = readU32LE(payloadBytes, OFF_SYS_INFO);
+        document.getElementById("dMaVer").textContent =
+          "SW " + readU32LE(payloadBytes, OFF_SYS_INFO + 4) + " / HW " + payloadBytes[OFF_SYS_INFO + 12];
+        document.getElementById("dMaCrc").textContent = hex32(readU32LE(payloadBytes, OFF_SYS_INFO + 8));
+
+        document.getElementById("dMbSn").textContent = readU32LE(payloadBytes, OFF_MASTER_B);
+        document.getElementById("dMbVer").textContent =
+          "SW " + readU32LE(payloadBytes, OFF_MASTER_B + 4) + " / HW " + payloadBytes[OFF_MASTER_B + 12];
+        document.getElementById("dMbCrc").textContent = hex32(readU32LE(payloadBytes, OFF_MASTER_B + 8));
+
+        doorCount = readU16LE(payloadBytes, OFF_DOOR_COUNT);
+        document.getElementById("dDoorCount").textContent = doorCount;
+
+        // Door input type list
+        const dTbl = document.getElementById("dDoorsTbl");
+        dTbl.innerHTML = "<tr><th>Kapı</th><th>Giriş Tipleri [0..9]</th></tr>";
+        const dMax = Math.min(Math.max(doorCount, 1), 64);
+        for (let d = 0; d < dMax; d++) {
+          const vals = [];
+          for (let j = 0; j < 10; j++) vals.push(payloadBytes[OFF_DOOR_LIST + d * 10 + j]);
+          dTbl.innerHTML += `<tr><td>Door ${d + 1}</td><td>${vals.join(", ")}</td></tr>`;
+        }
+
+        // Connected slaves (serial_nb != 0)
+        const sTbl = document.getElementById("dSlavesTbl");
+        sTbl.innerHTML = "<tr><th>Konum</th><th>Seri No</th><th>SW / HW</th></tr>";
+        const groups = [
+          { label: "Shaft A", off: OFF_SLAVES, count: 66 },
+          { label: "Shaft B", off: OFF_SLAVES + 66 * 17, count: 66 },
+          { label: "Car A",   off: OFF_SLAVES + 132 * 17, count: 3 },
+          { label: "Car B",   off: OFF_SLAVES + 135 * 17, count: 3 }
+        ];
+        for (const g of groups) {
+          for (let i = 0; i < g.count; i++) {
+            const base = g.off + i * 17;
+            const sn = readU32LE(payloadBytes, base);
+            if (sn !== 0) {
+              const sw = readU32LE(payloadBytes, base + 4);
+              const hw = payloadBytes[base + 12];
+              sTbl.innerHTML += `<tr><td>${g.label}[${i}]</td><td>${sn}</td><td>SW ${sw} / HW ${hw}</td></tr>`;
+            }
+          }
+        }
       }
 
       const previewLen = Math.min(payloadBytes.length, 128);
