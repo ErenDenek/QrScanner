@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ARSAFE Config Doğrulama</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --card: #141b24;
+      --border: #243040;
+      --accent: #00d2ff;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --text: #e6edf3;
+      --muted: #8b9bb4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 24px;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+    .tabs {
+      display: flex;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 12px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button.primary, button.secondary, button.danger {
+      flex: 1;
+      min-width: 110px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #05131a; }
+    button.secondary { background: #223042; color: var(--text); }
+    button.danger { background: #3b1d24; color: #fca5a5; }
+    #reader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+      background: #000;
+    }
+    .progress-wrap {
+      margin-top: 10px;
+    }
+    .progress-bar {
+      height: 10px;
+      background: #1e293b;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.2s;
+    }
+    .status-text {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .pin-box {
+      text-align: center;
+      padding: 18px 10px;
+      background: #0c141d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .pin-label {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .pin-value {
+      font-family: "Courier New", monospace;
+      font-size: 42px;
+      font-weight: 800;
+      letter-spacing: 8px;
+      color: var(--ok);
+      margin: 6px 0;
+    }
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      background: #0c141d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-family: monospace;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; width: 42%; }
+    td { font-family: monospace; word-break: break-all; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ARSAFE Doğrulama</h1>
+    <span class="badge">HMAC-SHA256</span>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('scan', this)">QR Okut &amp; Şifre</button>
+    <button class="tab-btn" onclick="switchTab('data', this)">Okunan Veriler</button>
+  </div>
+
+  <div class="container">
+    <!-- SEKME 1: QR & SIFRE -->
+    <div id="tab-scan" class="tab-panel active">
+      <div class="card">
+        <h2>1. ARS QR Kod Okuyucu</h2>
+        <div class="btn-row">
+          <button class="primary" onclick="startScanner()">Kamerayı Başlat</button>
+          <button class="secondary" onclick="stopScanner()">Durdur</button>
+          <button class="danger" onclick="resetSession()">Sıfırla</button>
+        </div>
+        <div id="reader"></div>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+          <div id="scanStatus" class="status-text">Hazır. ARS ekranındaki QR kod(lar)ı okutun.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Hesaplanan Doğrulama Şifresi</h2>
+        <div class="pin-box">
+          <div class="pin-label">6 Haneli PIN</div>
+          <div id="pinDisplay" class="pin-value">------</div>
+          <button class="secondary" style="margin-top:8px;" onclick="copyPin()">Şifreyi Kopyala</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Manuel Test (Base64 / Hex / Parçalı QR)</h2>
+        <textarea id="manualInput" placeholder="ARSAFE|1/1|<base64> veya ham Base64 / Hex yapıştırın..."></textarea>
+        <button class="secondary" style="width:100%;" onclick="processManual()">Veriyi İşle</button>
+      </div>
+    </div>
+
+    <!-- SEKME 2: OKUNAN VERILER -->
+    <div id="tab-data" class="tab-panel">
+      <div class="card">
+        <h2>Özet</h2>
+        <table>
+          <tr><th>Toplam Bayt</th><td id="dTotalBytes">-</td></tr>
+          <tr><th>Hesaplanan PIN</th><td id="dPin">-</td></tr>
+          <tr><th>HMAC-SHA256 (Hex)</th><td id="dHmac">-</td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Safety Chain Header (config.safety_chain.header)</h2>
+        <table>
+          <tr><th>ID</th><td id="dScId">-</td></tr>
+          <tr><th>Ad (Name)</th><td id="dScName">-</td></tr>
+          <tr><th>Versiyon</th><td id="dScVer">-</td></tr>
+          <tr><th>Contact Sayısı</th><td id="dScContacts">-</td></tr>
+          <tr><th>Node Sayısı</th><td id="dScNodes">-</td></tr>
+          <tr><th>Test Mode Sayısı</th><td id="dScTestModes">-</td></tr>
+          <tr><th>Safety Chain CRC32</th><td id="dScCrc">-</td></tr>
+          <tr><th>Door List CRC32</th><td id="dDoorCrc">-</td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Sistem Bilgisi (sys_info)</h2>
+        <table>
+          <tr><th>Master A Seri No</th><td id="dMaSn">-</td></tr>
+          <tr><th>Master A SW / HW</th><td id="dMaVer">-</td></tr>
+          <tr><th>Master A SW CRC</th><td id="dMaCrc">-</td></tr>
+          <tr><th>Master B Seri No</th><td id="dMbSn">-</td></tr>
+          <tr><th>Master B SW / HW</th><td id="dMbVer">-</td></tr>
+          <tr><th>Master B SW CRC</th><td id="dMbCrc">-</td></tr>
+          <tr><th>Kapı Sayısı (door_count)</th><td id="dDoorCount">-</td></tr>
+          <tr><th>Sys Info CRC32</th><td id="dSysCrc">-</td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Ham Veri Önizleme (İlk 128 Byte)</h2>
+        <textarea id="dRawHex" readonly style="min-height:110px;"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // shared/application/config_verify.c ile BIREBIR AYNI 32-byte gizli anahtar
+    const SECRET_KEY = new Uint8Array([
+      0x41, 0x52, 0x53, 0x41, 0x46, 0x45, 0x5F, 0x43,
+      0x4F, 0x4E, 0x46, 0x49, 0x47, 0x5F, 0x56, 0x45,
+      0x52, 0x49, 0x46, 0x59, 0x5F, 0x4B, 0x45, 0x59,
+      0x5F, 0x32, 0x30, 0x32, 0x36, 0x5F, 0x56, 0x31
+    ]);
+
+    let html5QrCode = null;
+    let totalParts = 0;
+    let receivedParts = new Map();
+    let lastPin = "";
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    async function startScanner() {
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+      try {
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          onQrDecoded,
+          () => {}
+        );
+        setStatus("Kamera aktif. QR kodu çerçeveye hizalayın...");
+      } catch (e) {
+        setStatus("Kamera açılamadı (HTTPS gerekli): " + e);
+      }
+    }
+
+    async function stopScanner() {
+      if (html5QrCode && html5QrCode.isScanning) {
+        await html5QrCode.stop();
+        setStatus("Kamera durduruldu.");
+      }
+    }
+
+    function resetSession() {
+      totalParts = 0;
+      receivedParts.clear();
+      lastPin = "";
+      document.getElementById("pinDisplay").textContent = "------";
+      document.getElementById("progressFill").style.width = "0%";
+      setStatus("Sıfırlandı. Yeni QR okutabilirsiniz.");
+    }
+
+    function setStatus(msg) {
+      document.getElementById("scanStatus").textContent = msg;
+    }
+
+    function base64ToBytes(b64) {
+      const bin = atob(b64.replace(/\s+/g, ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function hexToBytes(hex) {
+      const clean = hex.replace(/[^0-9a-fA-F]/g, "");
+      const bytes = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < bytes.length; i++) {
+        bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+      }
+      return bytes;
+    }
+
+    function onQrDecoded(text) {
+      handlePayloadText(text.trim());
+    }
+
+    function processManual() {
+      const text = document.getElementById("manualInput").value.trim();
+      if (!text) return;
+      handlePayloadText(text);
+    }
+
+    function packBitsDecode(src) {
+      const out = [];
+      let i = 0;
+      while (i < src.length) {
+        let n = src[i++];
+        if (n > 127) n -= 256; // signed int8
+        if (n >= 0) {
+          const count = n + 1;
+          for (let j = 0; j < count && i < src.length; j++) {
+            out.push(src[i++]);
+          }
+        } else if (n !== -128) {
+          const count = 1 - n;
+          if (i < src.length) {
+            const val = src[i++];
+            for (let j = 0; j < count; j++) out.push(val);
+          }
+        }
+      }
+      return new Uint8Array(out);
+    }
+
+    async function handlePayloadText(text) {
+      // Coklu parca formati: ARSAFE|<idx>/<total>|<base64> veya ARSAFEZ|<idx>/<total>|<base64> (RLE sikistirmali)
+      const isCompressed = text.startsWith("ARSAFEZ|");
+      if (isCompressed || text.startsWith("ARSAFE|")) {
+        const parts = text.split("|");
+        if (parts.length < 3) {
+          setStatus("Geçersiz ARSAFE QR formatı.");
+          return;
+        }
+        const [idxStr, totStr] = parts[1].split("/");
+        const idx = parseInt(idxStr, 10);
+        const tot = parseInt(totStr, 10);
+        if (!idx || !tot || idx < 1 || idx > tot) {
+          setStatus("Geçersiz parça numarası.");
+          return;
+        }
+        if (totalParts !== tot) {
+          receivedParts.clear();
+          totalParts = tot;
+        }
+        if (!receivedParts.has(idx)) {
+          receivedParts.set(idx, base64ToBytes(parts[2]));
+        }
+        const pct = Math.round((receivedParts.size / totalParts) * 100);
+        document.getElementById("progressFill").style.width = pct + "%";
+        setStatus(`Okunan Parça: ${receivedParts.size} / ${totalParts}`);
+
+        if (receivedParts.size === totalParts) {
+          let totalLen = 0;
+          for (let i = 1; i <= totalParts; i++) totalLen += receivedParts.get(i).length;
+          const assembled = new Uint8Array(totalLen);
+          let off = 0;
+          for (let i = 1; i <= totalParts; i++) {
+            const chunk = receivedParts.get(i);
+            assembled.set(chunk, off);
+            off += chunk.length;
+          }
+          const rawBytes = isCompressed ? packBitsDecode(assembled) : assembled;
+          setStatus(`Tamamlandı! (${assembled.length} B sıkıştırılmış -> ${rawBytes.length} B ham veri)`);
+          await computeAndRender(rawBytes);
+          stopScanner();
+        }
+        return;
+      }
+
+      // Tek parca ham Hex veya Base64
+      try {
+        const isHex = /^[0-9a-fA-F\s]+$/.test(text) && (text.replace(/\s+/g, "").length % 2 === 0);
+        const bytes = isHex ? hexToBytes(text) : base64ToBytes(text);
+        document.getElementById("progressFill").style.width = "100%";
+        setStatus(`Tek parça veri okundu (${bytes.length} byte).`);
+        await computeAndRender(bytes);
+      } catch (e) {
+        setStatus("Veri çözülemedi: " + e.message);
+      }
+    }
+
+    async function computeHmacSha256(dataBytes) {
+      const cryptoKey = await crypto.subtle.importKey(
+        "raw",
+        SECRET_KEY,
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const sig = await crypto.subtle.sign("HMAC", cryptoKey, dataBytes);
+      return new Uint8Array(sig);
+    }
+
+    function readCString(bytes, offset, maxLen) {
+      if (offset + maxLen > bytes.length) return "-";
+      let end = offset;
+      while (end < offset + maxLen && bytes[end] !== 0) end++;
+      return new TextDecoder("utf-8").decode(bytes.slice(offset, end));
+    }
+
+    function readU16LE(bytes, offset) {
+      if (offset + 2 > bytes.length) return 0;
+      return bytes[offset] | (bytes[offset + 1] << 8);
+    }
+
+    function readU32LE(bytes, offset) {
+      if (offset + 4 > bytes.length) return 0;
+      return ((bytes[offset]) |
+              (bytes[offset + 1] << 8) |
+              (bytes[offset + 2] << 16) |
+              (bytes[offset + 3] << 24)) >>> 0;
+    }
+
+    function hex32(val) {
+      return "0x" + (val >>> 0).toString(16).padStart(8, "0").toUpperCase();
+    }
+
+    async function computeAndRender(payloadBytes) {
+      const mac = await computeHmacSha256(payloadBytes);
+
+      // RFC 4226 dinamik kirpma (config_verify.c ile birebir ayni)
+      const offset = mac[31] & 0x0F;
+      const binCode =
+        (((mac[offset]     & 0x7F) << 24) >>> 0) |
+        ((mac[offset + 1]  & 0xFF) << 16) |
+        ((mac[offset + 2]  & 0xFF) << 8)  |
+        (mac[offset + 3]   & 0xFF);
+      const pin = String(binCode % 1000000).padStart(6, "0");
+
+      lastPin = pin;
+      document.getElementById("pinDisplay").textContent = pin;
+      document.getElementById("dTotalBytes").textContent = payloadBytes.length + " byte";
+      document.getElementById("dPin").textContent = pin;
+      document.getElementById("dHmac").textContent =
+        Array.from(mac).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+
+      // Tam ham veri: safety_chain (22186 B) + door_input_type_list + sys_info (CRC32 haric)
+      if (payloadBytes.length >= 76) {
+        document.getElementById("dScId").textContent = readCString(payloadBytes, 0, 10);
+        document.getElementById("dScName").textContent = readCString(payloadBytes, 10, 50);
+        document.getElementById("dScVer").textContent = readCString(payloadBytes, 60, 10);
+        document.getElementById("dScContacts").textContent = readU16LE(payloadBytes, 70);
+        document.getElementById("dScNodes").textContent = readU16LE(payloadBytes, 72);
+        document.getElementById("dScTestModes").textContent = readU16LE(payloadBytes, 74);
+      }
+      if (payloadBytes.length >= 22186) {
+        document.getElementById("dScCrc").textContent = hex32(readU32LE(payloadBytes, 22182));
+      }
+
+      const previewLen = Math.min(payloadBytes.length, 128);
+      document.getElementById("dRawHex").value =
+        Array.from(payloadBytes.slice(0, previewLen))
+          .map(b => b.toString(16).padStart(2, "0").toUpperCase())
+          .join(" ");
+    }
+
+    function copyPin() {
+      if (!lastPin) return;
+      navigator.clipboard?.writeText(lastPin);
+      setStatus("Şifre kopyalandı: " + lastPin);
+    }
+  </script>
+</body>
+</html>
