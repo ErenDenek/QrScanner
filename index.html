@@ -317,16 +317,49 @@
 
     async function startScanner() {
       if (!html5QrCode) {
-        html5QrCode = new Html5Qrcode("reader");
+        html5QrCode = new Html5Qrcode("reader", {
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+        });
       }
       try {
         await html5QrCode.start(
           { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 250, height: 250 } },
+          {
+            fps: 15,
+            qrbox: (w, h) => {
+              const s = Math.floor(Math.min(w, h) * 0.85);
+              return { width: s, height: s };
+            },
+            videoConstraints: {
+              facingMode: { ideal: "environment" },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              focusMode: { ideal: "continuous" }
+            }
+          },
           onQrDecoded,
           () => {}
         );
-        setStatus("Kamera aktif. QR kodu çerçeveye hizalayın...");
+        // Destekleyen cihazlarda otomatik odak + hafif 1.5x zoom (TFT ekrani uzaktan net okumak icin)
+        try {
+          const track = html5QrCode.getRunningTrackCameraCapabilities
+            ? null
+            : document.querySelector("#reader video")?.srcObject?.getVideoTracks?.()[0];
+          if (track && track.getCapabilities) {
+            const caps = track.getCapabilities();
+            const adv = [];
+            if (caps.focusMode && caps.focusMode.includes("continuous")) {
+              adv.push({ focusMode: "continuous" });
+            }
+            if (caps.zoom && caps.zoom.max >= 1.5) {
+              adv.push({ zoom: Math.min(1.5, caps.zoom.max) });
+            }
+            if (adv.length > 0) {
+              await track.applyConstraints({ advanced: adv });
+            }
+          }
+        } catch (_) {}
+        setStatus("Kamera aktif (HD + Oto Odak). QR kodu 15-20 cm uzaktan tutun...");
       } catch (e) {
         setStatus("Kamera açılamadı (HTTPS gerekli): " + e);
       }
